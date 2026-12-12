@@ -161,7 +161,8 @@ export function createMazeView() {
 
   /**
    * Draw the view. opts: dt (0 snaps the camera), overview (pull back to the whole floor), reveal
-   * (seconds of the exit's flood of light, or -1), showRoutes (trail and the shortest way), hover.
+   * (seconds of the exit's flood of light, or -1), showRoutes (trail and the shortest way), hover,
+   * labels (false hides world text such as WICK GATE, for the title backdrop).
    */
   function draw(ctx, run, time, particles, opts) {
     ensureBaked(run);
@@ -183,7 +184,7 @@ export function createMazeView() {
     ctx.scale(s, s);
     ctx.drawImage(baked, 0, -WALL_LIP);
 
-    drawTrail(ctx, run, overview);
+    if (!opts.showRoutes) drawTrail(ctx, run, false);
     drawTraced(ctx, run, time);
     for (const f of level.flasks) if (!f.taken) drawFlask(ctx, f.x * TILE + TILE / 2, f.y * TILE + TILE / 2, TILE, time);
     if (opts.hoverPath) drawHover(ctx, opts.hoverPath, time);
@@ -213,8 +214,12 @@ export function createMazeView() {
     }
     drawSmoulder(ctx, run, time);
     drawCrackGlow(ctx, run, time);
-    if (run.seen[level.exit.y * level.w + level.exit.x] || overview) drawGate(ctx, level, time, overview);
-    if (opts.showRoutes) drawRoutes(ctx, run, time);
+    if (run.seen[level.exit.y * level.w + level.exit.x] || overview) drawGate(ctx, level, time, overview, opts.labels ?? true);
+    if (opts.showRoutes) {
+      // Above the veil: your path as a solid amber line, the shortest way thin and dashed over it.
+      drawTrail(ctx, run, true, 1 / s);
+      drawRoutes(ctx, run, time, 1 / s);
+    }
     for (const g of run.gloams) {
       if (g.rest > 0) continue;
       const t = ease(g.moveT);
@@ -312,17 +317,25 @@ export function createMazeView() {
     ctx.fillStyle = PALETTE.exit;
     ctx.font = 'bold 26px Georgia, serif';
     ctx.textAlign = 'center';
-    const head = run.phase === 'complete' ? 'ALL SIX FLOORS LIT' : `FLOOR ${split.index + 1} CLEARED`;
-    ctx.fillText(`${head}  ·  ${split.steps} steps  ·  ${'★'.repeat(split.stars)}${'☆'.repeat(3 - split.stars)}`, MAZE.x + MAZE.width / 2, MAZE.y + 33);
+    let line;
+    if (run.phase === 'complete') {
+      // The whole run, not the last floor: the same totals the ledger shows.
+      const stars = run.splits.reduce((n, sp) => n + sp.stars, 0);
+      line = `RUN COMPLETE  ·  ${run.totalSteps} steps  ·  ★ ${stars}/${run.splits.length * 3}`;
+    } else {
+      line = `FLOOR ${split.index + 1} CLEARED  ·  ${split.steps} steps  ·  ${'★'.repeat(split.stars)}${'☆'.repeat(3 - split.stars)}`;
+    }
+    ctx.fillText(line, MAZE.x + MAZE.width / 2, MAZE.y + 33);
     ctx.restore();
   }
 
-  function drawTrail(ctx, run, bold) {
+  /** px: world units per screen pixel, so the overview lines keep their on-screen weight. */
+  function drawTrail(ctx, run, bold, px = 1) {
     const { trail } = run;
     if (trail.length < 2) return;
     ctx.save();
-    ctx.strokeStyle = bold ? 'rgba(255,190,90,0.95)' : 'rgba(235,220,200,0.22)';
-    ctx.lineWidth = bold ? 5 : 3;
+    ctx.strokeStyle = bold ? 'rgb(255,178,72)' : 'rgba(235,220,200,0.22)';
+    ctx.lineWidth = bold ? 7 * px : 3;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.setLineDash(bold ? [] : [4, 6]);
@@ -382,7 +395,7 @@ export function createMazeView() {
   }
 
   /** The Wick Gate: a wide teal halo, the stair, and its name above it, so the way out is never lost. */
-  function drawGate(ctx, level, time, overview) {
+  function drawGate(ctx, level, time, overview, labels) {
     const cx = level.exit.x * TILE + TILE / 2;
     const cy = level.exit.y * TILE + TILE / 2;
     ctx.save();
@@ -395,6 +408,7 @@ export function createMazeView() {
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     ctx.restore();
     drawExit(ctx, cx, cy, TILE, time);
+    if (!labels) return;
     ctx.save();
     ctx.font = `bold ${overview ? 22 : 15}px "Trebuchet MS", sans-serif`;
     ctx.textAlign = 'center';
@@ -425,24 +439,44 @@ export function createMazeView() {
   }
 
   /** On a cleared floor: the way you walked in amber, the shortest way from the stair in teal. */
-  function drawRoutes(ctx, run, time) {
+  function drawRoutes(ctx, run, time, px = 1) {
     const { level } = run;
     const best = [level.start, ...routeDown(level, run.fromExit, level.start.x, level.start.y)];
     ctx.save();
     ctx.strokeStyle = 'rgba(95,242,208,0.95)';
-    ctx.lineWidth = 5;
-    ctx.setLineDash([3, 8]);
-    ctx.lineDashOffset = -time * 20;
+    ctx.lineWidth = 3 * px;
+    ctx.setLineDash([6 * px, 7 * px]);
+    ctx.lineDashOffset = -time * 20 * px;
     ctx.lineCap = 'round';
     ctx.beginPath();
     best.forEach((t, k) => (k === 0 ? ctx.moveTo(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2) : ctx.lineTo(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2)));
     ctx.stroke();
     ctx.restore();
+    // START: a ringed stair mark with a plate, so the two lines have a visible origin.
+    const sx = level.start.x * TILE + TILE / 2;
+    const sy = level.start.y * TILE + TILE / 2;
     ctx.save();
     ctx.fillStyle = PALETTE.gold;
-    ctx.font = 'bold 22px Georgia, serif';
+    ctx.strokeStyle = '#1a1008';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, TILE * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `bold ${16 * px}px "Trebuchet MS", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('▲', level.start.x * TILE + TILE / 2, level.start.y * TILE + TILE / 2 + 8);
+    const w = ctx.measureText('START').width + 14 * px;
+    const h = 24 * px;
+    const py = level.start.y > 1 ? sy - TILE * 0.42 - h - 4 * px : sy + TILE * 0.42 + 4 * px;
+    const cx = Math.max(w / 2 + 2 * px, Math.min(level.w * TILE - w / 2 - 2 * px, sx)); // keep the plate inside the floor
+    ctx.fillStyle = 'rgba(12,9,16,0.9)';
+    roundRect(ctx, cx - w / 2, py, w, h, 6 * px);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2 * px;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText('START', cx, py + 18 * px);
     ctx.restore();
   }
 

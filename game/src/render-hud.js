@@ -61,11 +61,16 @@ export function drawTopBar(ctx, run, counts) {
   ctx.font = `14px ${SANS}`;
   ctx.fillText(`${run.level.w}×${run.level.h} · ${spec.twist}`, 74, 52);
 
+  // Once the run is complete the counters switch from this floor to the whole run, labelled so.
+  const whole = run.phase === 'complete';
+  const steps = whole ? run.totalSteps : run.steps;
+  const par = whole ? run.splits.reduce((n, s) => n + s.parSteps, 0) : run.parSteps;
+  const snuffs = whole ? run.splits.reduce((n, s) => n + s.snuffs, 0) : run.snuffs;
   const cells = [
     { x: 330, name: 'RUN TIME', value: formatClock(runClock(run)), color: PALETTE.text, big: true },
-    { x: 520, name: 'STEPS', value: `${run.steps}`, sub: `par ${run.parSteps}`, color: run.steps > run.parSteps ? '#ff8a6a' : PALETTE.text },
-    { x: 650, name: 'MAPPED', value: `${Math.round(counts.mapped * 100)}%`, color: '#9fc4ff' },
-    { x: 770, name: 'SNUFFS', value: `${run.snuffs}`, color: run.snuffs ? '#ff8a6a' : PALETTE.text },
+    { x: 520, name: whole ? 'RUN STEPS' : 'FLOOR STEPS', value: `${steps}`, sub: `par ${par}`, color: steps > par ? '#ff8a6a' : PALETTE.text },
+    { x: 650, name: whole ? 'F6 MAPPED' : 'MAPPED', value: `${Math.round(counts.mapped * 100)}%`, color: '#9fc4ff' },
+    { x: 770, name: whole ? 'RUN SNUFFS' : 'SNUFFS', value: `${snuffs}`, color: snuffs ? '#ff8a6a' : PALETTE.text },
     { x: 860, name: 'STARS', value: `${run.splits.reduce((n, s) => n + s.stars, 0)}`, color: PALETTE.gold },
   ];
   for (const c of cells) {

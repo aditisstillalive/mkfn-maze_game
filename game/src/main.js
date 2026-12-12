@@ -25,6 +25,7 @@ let seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
+let spokenToast = null; // the last toast read out through the aria-live status line
 const ctx = canvas.getContext('2d');
 const view = createMazeView();
 const particles = createParticles(seed);
@@ -49,7 +50,7 @@ function paint(state, time, dt) {
   ctx.fillStyle = '#05040a';
   ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
   if (state.mode === 'title') {
-    view.draw(ctx, state.backdrop, time, particles, { dt, overview: true, reveal: 99, showRoutes: false });
+    view.draw(ctx, state.backdrop, time, particles, { dt, overview: true, reveal: 99, showRoutes: false, labels: false });
     drawTitle(ctx, time, state.best, hits);
     return hits;
   }
@@ -109,7 +110,10 @@ function react(run, state) {
         break;
     }
   }
-  if (run.events.length > 0 && run.toast && run.toast.t === 0) status.textContent = run.toast.text;
+  if (run.toast && run.toast !== spokenToast) {
+    spokenToast = run.toast;
+    status.textContent = run.toast.text;
+  }
   run.events.length = 0;
 }
 

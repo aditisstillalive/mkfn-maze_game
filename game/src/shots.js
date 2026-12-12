@@ -78,6 +78,12 @@ function tick(run, particles, dir) {
 }
 
 /** Let effects play on for `seconds` with the lantern standing still. */
+/** A scripted burn spends an ember the way useTool would: one fewer in hand, one more used. */
+function spendEmber(run) {
+  run.tools.ember -= 1;
+  run.used.ember += 1;
+}
+
 function hold(run, particles, seconds) {
   for (let t = 0; t < seconds; t += STEP) tick(run, particles, null);
 }
@@ -146,7 +152,7 @@ export function stageShot(name, particles, seed) {
     useTool(run, 'wisp');
     hold(run, particles, 0.35);
     const burn = bestBurn(run);
-    if (burn && burnAt(run, burn.x, burn.y, burn.d)) run.tools.ember -= 1;
+    if (burn && burnAt(run, burn.x, burn.y, burn.d)) spendEmber(run);
     hold(run, particles, 0.22);
     return { state: { mode: 'play', run, hover: null }, time: run.time };
   }
@@ -159,7 +165,7 @@ export function stageShot(name, particles, seed) {
         each: (r) => {
           if (r.steps === 30 && r.tools.flare > 0) useTool(r, 'flare');
           const burn = r.tools.ember > 0 ? bestBurn(r) : null;
-          if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) r.tools.ember -= 1;
+          if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) spendEmber(r);
         },
       });
       if (run.phase === 'cleared') descend(run);
@@ -167,19 +173,27 @@ export function stageShot(name, particles, seed) {
     hold(run, particles, 2.2);
     return { state: { mode: 'play', run, best: null, hover: null }, time: run.time };
   }
-  // The cover: deep in the fourth floor, half charted, a wisp in flight and a gloam close by.
-  const run = createRun(Number.isInteger(seed) ? seed + 1 : 89, 3);
+  const run = stageCover(particles, Number.isInteger(seed) ? { ...COVER, runSeed: seed + 1 } : COVER);
+  return { state: { mode: 'play', run, hover: null }, time: run.time };
+}
+
+/** The cover's staging, chosen so charted corridors surround the lantern and the wisp flies clear of the gloams. */
+export const COVER = { runSeed: 89, walkSeed: 11, stopShare: 0.7, flareAt: 40, holdTime: 0.45 };
+
+/** The cover: deep in the fourth floor, half charted, a wisp in flight and a gloam close by. */
+export function stageCover(particles, { runSeed, walkSeed, stopShare, flareAt, holdTime }) {
+  const run = createRun(runSeed, 3);
   walkFloor(run, particles, {
     skill: 0.55,
-    seed: 7,
-    stop: (r) => r.steps >= Math.round(r.parSteps * 0.62),
+    seed: walkSeed,
+    stop: (r) => r.steps >= Math.round(r.parSteps * stopShare),
     each: (r) => {
-      if (r.steps === 40) useTool(r, 'flare');
+      if (r.steps === flareAt) useTool(r, 'flare');
       const burn = r.tools.ember > 1 ? bestBurn(r) : null;
-      if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) r.tools.ember -= 1;
+      if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) spendEmber(r);
     },
   });
   useTool(run, 'wisp');
-  hold(run, particles, 0.32);
-  return { state: { mode: 'play', run, hover: null }, time: run.time };
+  hold(run, particles, holdTime);
+  return run;
 }
