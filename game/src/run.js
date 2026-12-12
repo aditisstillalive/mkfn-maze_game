@@ -4,7 +4,7 @@
 import { FLOOR, FLOORS, LANTERN, MOVE_TIME, BUMP_TIME, PAR } from './config.js';
 import { createRandom, floorSeed } from './random.js';
 import { generateFloor } from './maze-gen.js';
-import { DIRS, distanceField, findPath } from './pathfind.js';
+import { DIRS, distanceField, findPath, openSides } from './pathfind.js';
 import { castLight, mappedShare, rememberLit } from './visibility.js';
 import { restGloam, spawnGloams, updateGloams } from './gloams.js';
 import { say, updateToolEffects } from './tools.js';
@@ -44,6 +44,7 @@ export function enterFloor(run, index) {
     snuffs: 0,
     drained: 0,
     flasksTaken: 0,
+    endsMet: new Set(),
     saved: 0,
     seen: new Uint8Array(level.w * level.h),
     traced: new Uint8Array(level.w * level.h),
@@ -154,6 +155,33 @@ function tryMove(run, d) {
   run.relight = true;
   const frost = level.frost[ny * level.w + nx];
   run.events.push({ type: 'step', x: nx, y: ny, frost });
+  // The bottom of a dead end, met for the first time: say what the wrong turn costs to undo.
+  if (frost === 3 && openSides(level, nx, ny) === 1 && !run.endsMet.has(ny * level.w + nx)) {
+    run.endsMet.add(ny * level.w + nx);
+    const back = stepsToFork(level, nx, ny);
+    run.events.push({ type: 'deadend', x: nx, y: ny, back });
+    say(run, `Dead end · ${back} steps back to the fork`, 'frost');
+  }
+}
+
+/** Steps from a dead end's bottom back along its corridor to the first junction. */
+function stepsToFork(level, x, y) {
+  let prev = -1;
+  let cx = x;
+  let cy = y;
+  for (let n = 0; n < level.w * level.h; n += 1) {
+    if (n > 0 && openSides(level, cx, cy) !== 2) return n;
+    const here = cy * level.w + cx;
+    const d = DIRS.find((dir) => {
+      const j = (cy + dir.dy) * level.w + (cx + dir.dx);
+      return j !== prev && level.tiles[j] === FLOOR;
+    });
+    if (!d) return n;
+    prev = here;
+    cx += d.dx;
+    cy += d.dy;
+  }
+  return 0;
 }
 
 function arrive(run) {

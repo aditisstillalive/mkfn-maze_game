@@ -15,7 +15,8 @@ costs you sight. Find the teal Wick Gate on each floor.
 - **A map that fills as you go**: lit tiles are remembered in cool blue and inked onto the parchment
   map with your trail in red; the ledger counts what share of the floor you have charted.
 - **A dead end you can feel coming**: frost creeps over the last tiles of every dead end, and on the
-  early floors the lantern's flame leans with the draft toward the way out.
+  early floors the lantern's flame leans with the draft toward the way out. Reach the bottom and a
+  cold chime tells you how many steps it is back to the fork.
 - **Tools that change the route**: *Ember* burns a cracked wall (glowing seams) and tells you how many
   steps the shortcut saved; *Flare* bursts overhead and maps a wide disc; *Wisp* flies the true path
   for 14 steps and leaves it traced.
@@ -23,7 +24,7 @@ costs you sight. Find the teal Wick Gate on each floor.
   thin, gloams (violet moths) drink your oil, loops mislead, gloams hunt your light, still air.
 - **Timed and counted**: run clock, steps against par, snuffs, and three stars a floor (cleared,
   steps within par, time within par). Clearing a floor floods it with light and draws your path
-  against the shortest way; the sixth shows the run's splits.
+  against the shortest way while the stars pop in one note at a time; the sixth shows the run's splits.
 
 ## Controls
 

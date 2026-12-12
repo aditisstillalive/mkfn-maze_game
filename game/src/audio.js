@@ -1,6 +1,8 @@
 // Every sound is synthesised with Web Audio on the spot (no sound files): soft footfalls that turn
 // glassy on frost, a dull knock on a wall, the ember's crackle, the flare's whoosh, the wisp's
-// chime, a gulp of oil, the gloam's sip, the gutter, and the rising chord when an exit is reached.
+// chime, a gulp of oil, the gloam's sip, the gutter, a dead end's cold fall, and the rising
+// chord when an exit is reached.
+import { STAR_GAP, STAR_POP } from './config.js';
 
 export function createAudio() {
   let ctx = null;
@@ -76,7 +78,13 @@ export function createAudio() {
       hiss(1, { gain: 0.25, freq: 300, q: 0.4 });
       tone(220, 1, { type: 'triangle', gain: 0.1, slide: 0.25 });
     },
-    exit: (stars = 1) => [523, 659, 784, 1047].slice(0, 1 + stars).forEach((f, k) => tone(f, 0.7, { type: 'triangle', gain: 0.12, delay: k * 0.09 })),
+    // The gate's note, then one note per star, timed with the stars popping in the banner.
+    exit: (stars = 1) => [523, 659, 784, 1047].slice(0, 1 + stars).forEach((f, k) => tone(f, 0.7, { type: 'triangle', gain: 0.12, delay: k === 0 ? 0 : STAR_POP + (k - 1) * STAR_GAP })),
+    // A dead end's bottom: two cold notes falling, the sound of a wrong turn.
+    deadend: () => {
+      tone(392, 0.32, { type: 'sine', gain: 0.09 });
+      tone(294, 0.5, { type: 'sine', gain: 0.09, delay: 0.14 });
+    },
     fizzle: () => hiss(0.15, { gain: 0.1, freq: 2000, q: 2 }),
     click: () => tone(660, 0.06, { type: 'triangle', gain: 0.06 }),
   };

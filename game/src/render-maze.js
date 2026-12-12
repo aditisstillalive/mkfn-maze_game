@@ -2,7 +2,7 @@
 // cleared), the baked floor, the chalk trail and wisp marks, flasks, the lightmap that makes the
 // dark (lit, remembered in blue, unknown black, the exit glowing teal through it), the figures,
 // sparks and the toast line. Everything is drawn in level pixels (TILE per tile) under one transform.
-import { PALETTE, TILE, TOOLS, VIEW, WALL_LIP } from './config.js';
+import { PALETTE, STAR_GAP, STAR_POP, TILE, TOOLS, VIEW, WALL_LIP } from './config.js';
 import { bakeLevel } from './textures.js';
 import { drawExit, drawFlask, drawGloam, drawLamplighter, drawWisp } from './sprites.js';
 import { downhill, routeDown } from './pathfind.js';
@@ -323,10 +323,44 @@ export function createMazeView() {
       const stars = run.splits.reduce((n, sp) => n + sp.stars, 0);
       line = `RUN COMPLETE  ·  ${run.totalSteps} steps  ·  ★ ${stars}/${run.splits.length * 3}`;
     } else {
-      line = `FLOOR ${split.index + 1} CLEARED  ·  ${split.steps} steps  ·  ${'★'.repeat(split.stars)}${'☆'.repeat(3 - split.stars)}`;
+      drawStarLine(ctx, run, split);
+      ctx.restore();
+      return;
     }
     ctx.fillText(line, MAZE.x + MAZE.width / 2, MAZE.y + 33);
     ctx.restore();
+  }
+
+  /** A floor's verdict with its stars popping in one by one, in time with the exit's notes. */
+  function drawStarLine(ctx, run, split) {
+    const text = `FLOOR ${split.index + 1} CLEARED  ·  ${split.steps} steps  ·  `;
+    const starW = 30;
+    const width = ctx.measureText(text).width + starW * 3;
+    let x = MAZE.x + MAZE.width / 2 - width / 2;
+    const y = MAZE.y + 33;
+    ctx.textAlign = 'left';
+    ctx.fillText(text, x, y);
+    x += ctx.measureText(text).width + starW / 2;
+    ctx.textAlign = 'center';
+    for (let k = 0; k < 3; k += 1) {
+      const earned = k < split.stars;
+      const t = run.phaseT - (STAR_POP + k * STAR_GAP);
+      const sx = x + k * starW;
+      if (!earned || t < 0) {
+        ctx.fillStyle = 'rgba(160,150,170,0.45)';
+        ctx.fillText('☆', sx, y);
+        continue;
+      }
+      const pop = 1 + 0.8 * Math.max(0, 1 - t * 6);
+      ctx.save();
+      ctx.translate(sx, y - 9);
+      ctx.scale(pop, pop);
+      ctx.shadowColor = PALETTE.gold;
+      ctx.shadowBlur = 14 * pop;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillText('★', 0, 9);
+      ctx.restore();
+    }
   }
 
   /** px: world units per screen pixel, so the overview lines keep their on-screen weight. */
@@ -484,7 +518,7 @@ export function createMazeView() {
     const toast = run.toast;
     if (!toast || toast.t > 3) return;
     const alpha = Math.min(1, toast.t * 8, (3 - toast.t) * 2);
-    const colors = { gold: PALETTE.gold, ember: PALETTE.ember, wisp: PALETTE.wisp, gloam: PALETTE.gloam, dim: PALETTE.dim, text: PALETTE.text };
+    const colors = { frost: '#bfe6ff', gold: PALETTE.gold, ember: PALETTE.ember, wisp: PALETTE.wisp, gloam: PALETTE.gloam, dim: PALETTE.dim, text: PALETTE.text };
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = 'bold 24px Georgia, serif';

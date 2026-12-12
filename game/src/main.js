@@ -89,6 +89,11 @@ function react(run, state) {
         audio.play.flask();
         view.flash([255, 200, 100], 0.35);
         break;
+      case 'deadend':
+        audio.play.deadend();
+        view.flash([140, 190, 255], 0.5);
+        view.kick(0.2);
+        break;
       case 'fizzle':
         audio.play.fizzle();
         break;

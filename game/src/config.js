@@ -69,6 +69,10 @@ export const FLOORS = [
 ];
 
 /** Stars: the floor cleared, steps within par, time within par. Par time is par steps at this pace plus slack. */
+/** A cleared floor's stars pop in one at a time, each with its note: first at STAR_POP s, then every STAR_GAP s. */
+export const STAR_POP = 0.35;
+export const STAR_GAP = 0.2;
+
 export const PAR = { stepFactor: 1.3, secondsPerStep: 0.24, slack: 6 };
 
 export const PALETTE = {
