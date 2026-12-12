@@ -1,79 +1,181 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// The screenshot scenes behind ?shot=cover|tools|descent|finale, each played forward from a fresh
+// run under the real rules by an autopilot that walks like a person: mostly the right way, now and
+// then down a wrong branch to its frost and back. Same seed, same frame. Also the title's backdrop.
+import { STEP } from './config.js';
+import { createRun, descend, stepRun } from './run.js';
+import { DIRS, downhill, findPath, openSides } from './pathfind.js';
+import { createRandom } from './random.js';
+import { burnAt, useTool } from './tools.js';
+import { isBurnable } from './maze-gen.js';
+import { readBest } from './storage.js';
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
+const SHOT_SEED = 20261212;
 
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
+/** A walker's plan: the next tiles to step onto from where the lantern stands. */
+function planNext(run, random, skill, decided) {
+  const { level, player } = run;
+  const here = player.y * level.w + player.x;
+  const right = downhill(level, run.fromExit, player.x, player.y);
+  if (!right) return [];
+  if (openSides(level, player.x, player.y) >= 3 && !decided.has(here) && random.next() > skill) {
+    decided.add(here);
+    const prev = run.trail.length > 1 ? run.trail[run.trail.length - 2] : null;
+    const wrong = DIRS.map((d) => ({ x: player.x + d.dx, y: player.y + d.dy })).filter(
+      (t) => level.tiles[t.y * level.w + t.x] === 0 && !(t.x === right.x && t.y === right.y) && !(prev && t.x === prev.x && t.y === prev.y),
+    );
+    if (wrong.length > 0) {
+      const branch = [random.pick(wrong)];
+      const seenHere = new Set([here, branch[0].y * level.w + branch[0].x]);
+      while (branch.length < 12) {
+        const at = branch[branch.length - 1];
+        const next = DIRS.map((d) => ({ x: at.x + d.dx, y: at.y + d.dy })).find((t) => level.tiles[t.y * level.w + t.x] === 0 && !seenHere.has(t.y * level.w + t.x));
+        if (!next) break;
+        seenHere.add(next.y * level.w + next.x);
+        branch.push(next);
+      }
+      return branch.concat(branch.slice(0, -1).reverse(), [{ x: player.x, y: player.y }]);
     }
   }
-  return Infinity;
+  decided.add(here);
+  return [{ x: right.x, y: right.y }];
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
+/**
+ * Walk the current floor until `stop(run)` holds or the floor ends, calling `each(run)` after every
+ * step. Sparks are fed so the last moments leave their particles in the frame.
+ */
+function walkFloor(run, particles, { skill = 0.7, seed = 1, stop = () => false, each = () => {} } = {}) {
+  const random = createRandom(seed);
+  const decided = new Set();
+  let plan = [];
+  for (let guard = 0; guard < 6000 && run.phase === 'play' && !stop(run); guard += 1) {
+    if (plan.length === 0) plan = planNext(run, random, skill, decided);
+    const target = plan.shift();
+    if (!target) break;
+    const d = DIRS.find((dir) => dir.dx === target.x - run.player.x && dir.dy === target.y - run.player.y);
+    if (!d) {
+      plan = [];
+      continue;
+    }
+    tick(run, particles, d);
+    while (run.player.moveT < 1 && run.phase === 'play') tick(run, particles, null);
+    if (run.phase === 'snuffed') {
+      while (run.phase === 'snuffed') tick(run, particles, null);
+      plan = [];
+      decided.clear();
+    }
+    // A person stops to think at a junction; the autopilot does too, so its clock reads true.
+    if (plan.length === 0 && openSides(run.level, run.player.x, run.player.y) >= 3) hold(run, particles, 0.35);
+    each(run);
   }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
+}
+
+function tick(run, particles, dir) {
+  stepRun(run, STEP, dir);
+  for (const event of run.events) particles.fromEvent(event, run);
+  run.events.length = 0;
+  particles.update(STEP);
+}
+
+/** Let effects play on for `seconds` with the lantern standing still. */
+function hold(run, particles, seconds) {
+  for (let t = 0; t < seconds; t += STEP) tick(run, particles, null);
+}
+
+/** The wall beside the lantern that would save the most steps if burned, with the saving. */
+function bestBurn(run) {
+  const { level, player } = run;
+  let best = null;
+  for (const d of DIRS) {
+    const wx = player.x + d.dx;
+    const wy = player.y + d.dy;
+    if (!isBurnable(level, wx, wy, d.dx, d.dy)) continue;
+    const beyond = run.fromExit[(wy + d.dy) * level.w + (wx + d.dx)];
+    const saved = run.fromExit[player.y * level.w + player.x] - (beyond + 2);
+    if (!best || saved > best.saved) best = { x: wx, y: wy, d, saved };
+  }
+  return best;
+}
+
+/** The walk to the far side of the nearest cracked wall worth burning (the side farther from the exit). */
+function routeToNearestCrack(run) {
+  const { level, player } = run;
+  let best = null;
+  for (let i = 0; i < level.cracks.length; i += 1) {
+    if (!level.cracks[i] || level.tiles[i] === 0) continue;
+    const x = i % level.w;
+    const y = Math.floor(i / level.w);
+    for (const d of DIRS) {
+      const near = { x: x - d.dx, y: y - d.dy };
+      if (!isBurnable(level, x, y, d.dx, d.dy) || level.tiles[near.y * level.w + near.x] !== 0) continue;
+      const far = run.fromExit[(y + d.dy) * level.w + (x + d.dx)];
+      if (run.fromExit[near.y * level.w + near.x] - far < 8) continue;
+      const path = findPath(level, player, near, () => true) ?? [];
+      if (!best || path.length < best.length) best = path;
     }
   }
   return best;
 }
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+/** The fixed backdrop of the title: the third floor, fully lit, with its gloams adrift. */
+export function createTitleBackdrop(seed) {
+  const run = createRun(seed >>> 0, 2);
+  run.seen.fill(1);
+  run.toast = null;
+  return run;
+}
+
+/** Stage scene `name`; returns the state main.js paints and the clock the animations read. */
+export function stageShot(name, particles) {
+  if (name === 'descent') {
+    return { state: { mode: 'title', backdrop: createTitleBackdrop(SHOT_SEED), best: readBest() }, time: 1.2 };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+  if (name === 'tools') {
+    const run = createRun(SHOT_SEED, 2);
+    walkFloor(run, particles, { skill: 0.75, seed: 3, stop: (r) => r.steps >= 16, each: (r) => r.steps === 9 && useTool(r, 'flare') });
+    const route = routeToNearestCrack(run);
+    for (const t of route ?? []) {
+      const d = DIRS.find((dir) => dir.dx === t.x - run.player.x && dir.dy === t.y - run.player.y);
+      tick(run, particles, d);
+      while (run.player.moveT < 1 && run.phase === 'play') tick(run, particles, null);
+    }
+    useTool(run, 'wisp');
+    hold(run, particles, 0.5);
+    const burn = bestBurn(run);
+    if (burn && burnAt(run, burn.x, burn.y, burn.d)) run.tools.ember -= 1;
+    hold(run, particles, 0.22);
+    return { state: { mode: 'play', run, hover: null }, time: run.time };
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+  if (name === 'finale') {
+    const run = createRun(SHOT_SEED + 5, 0);
+    for (let floor = 0; floor < 6; floor += 1) {
+      walkFloor(run, particles, {
+        skill: 0.5 + floor * 0.04,
+        seed: 11 + floor,
+        each: (r) => {
+          if (r.steps === 30 && r.tools.flare > 0) useTool(r, 'flare');
+          const burn = r.tools.ember > 0 ? bestBurn(r) : null;
+          if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) r.tools.ember -= 1;
+        },
+      });
+      if (run.phase === 'cleared') descend(run);
+    }
+    hold(run, particles, 2.2);
+    return { state: { mode: 'play', run, best: null, hover: null }, time: run.time };
+  }
+  // The cover: deep in the fourth floor, half charted, a wisp in flight and a gloam close by.
+  const run = createRun(SHOT_SEED + 1, 3);
+  walkFloor(run, particles, {
+    skill: 0.55,
+    seed: 7,
+    stop: (r) => r.steps >= Math.round(r.parSteps * 0.62),
+    each: (r) => {
+      if (r.steps === 40) useTool(r, 'flare');
+      const burn = r.tools.ember > 1 ? bestBurn(r) : null;
+      if (burn && burn.saved >= 8 && burnAt(r, burn.x, burn.y, burn.d)) r.tools.ember -= 1;
+    },
+  });
+  useTool(run, 'wisp');
+  hold(run, particles, 0.32);
+  return { state: { mode: 'play', run, hover: null }, time: run.time };
 }

@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-cover.jpg", "query": "?shot=cover", "shows": "floor 4 mid-run: lantern light, remembered map, fog, gloams, run clock, steps vs par, oil, tools, parchment map" },
+  { "name": "2-tools.jpg", "query": "?shot=tools", "shows": "an Ember burning a cracked wall with the steps saved, a Wisp tracing the true path, a Flare's mapped disc" },
+  { "name": "3-descent.jpg", "query": "?shot=descent", "shows": "the title and the six-floor descent, each floor's size, oil, gloams, draft and new twist" },
+  { "name": "4-finale.jpg", "query": "?shot=finale", "shows": "a full six-floor run complete: last floor revealed, path vs shortest way, splits and stars" }
 ]
