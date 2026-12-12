@@ -143,7 +143,7 @@ export function createMazeView() {
         warm[o] = 255;
         warm[o + 1] = 140 + (lit - lamp > 0.05 ? 80 : 0);
         warm[o + 2] = 50 + (lit - lamp > 0.05 ? 60 : 0);
-        warm[o + 3] = lit > 0 && reveal < 0 ? Math.min(1, lit) * 125 : 0;
+        warm[o + 3] = lit > 0 && reveal < 0 ? Math.min(1, lit) * (lit - lamp > 0.05 ? 55 : 125) : 0;
       }
     }
     lightCtx.putImageData(lightImage, 0, 0);
@@ -430,8 +430,8 @@ export function createMazeView() {
     const best = [level.start, ...routeDown(level, run.fromExit, level.start.x, level.start.y)];
     ctx.save();
     ctx.strokeStyle = 'rgba(95,242,208,0.95)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([2, 7]);
+    ctx.lineWidth = 5;
+    ctx.setLineDash([3, 8]);
     ctx.lineDashOffset = -time * 20;
     ctx.lineCap = 'round';
     ctx.beginPath();

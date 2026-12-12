@@ -49,9 +49,35 @@ function screenshotProblems(): string[] {
   return problems;
 }
 
+/** The game's own source files under game/src, the subsystems the judge's outline lists. */
+function subsystems(): string[] {
+  return readdirSync(join(root, 'game', 'src'))
+    .filter((n) => n.endsWith('.js'))
+    .map((n) => n.replace(/\.js$/, ''))
+    .sort();
+}
+
+/** One line for whoever runs this: what went in, and how much of the judge's text cap the sources use. */
+function summarise(dossier: Uint8Array): string {
+  const parsed = JSON.parse(Buffer.from(dossier).toString('utf8')) as { text?: string; images?: unknown[] };
+  const textBytes = Buffer.byteLength(parsed.text ?? '');
+  return [
+    `Lanternwick dossier: ${(dossier.byteLength / 1024).toFixed(0)} KiB`,
+    `${parsed.images?.length ?? 0} screenshots`,
+    `source text ${(textBytes / 1024).toFixed(0)} of ${caps.text_max_bytes! / 1024} KiB`,
+    `modules: ${subsystems().join(', ')}`,
+  ].join(' · ');
+}
+
+if (!existsSync(join(root, 'game', 'index.html'))) {
+  console.error('main.ts: game/index.html is missing: the game is the static folder game/ with its page at the root');
+  process.exit(1);
+}
 copyEntry();
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  console.log(summarise(dossier));
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   console.error(['main.ts: no dossier.json written:', ...screenshotProblems().map((p) => `  ${p}`), `  ${err.message}`].join('\n'));

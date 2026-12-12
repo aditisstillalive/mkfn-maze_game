@@ -169,9 +169,9 @@ function drawRunSummary(ctx, run, mid, best) {
   ctx.fillStyle = '#8d7f93';
   ctx.font = `bold 11px ${SANS}`;
   ctx.fillText('FLOOR', left, y);
-  ctx.fillText('TIME', left + 158, y);
-  ctx.fillText('STEPS/PAR', left + 218, y);
-  ctx.fillText('★', left + 296, y);
+  ctx.fillText('TIME', left + 150, y);
+  ctx.fillText('STEPS/PAR', left + 208, y);
+  ctx.fillText('★', left + 280, y);
   run.splits.forEach((s, k) => {
     y += 34;
     ctx.fillStyle = k % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.06)';
@@ -184,11 +184,11 @@ function drawRunSummary(ctx, run, mid, best) {
     ctx.fillText(s.name, left + 16, y);
     ctx.font = `bold 14px ${SANS}`;
     ctx.fillStyle = s.time <= s.parTime ? '#8ff0a4' : PALETTE.text;
-    ctx.fillText(formatClock(s.time), left + 158, y);
+    ctx.fillText(formatClock(s.time), left + 150, y);
     ctx.fillStyle = s.steps <= s.parSteps ? '#8ff0a4' : '#ff9a7a';
-    ctx.fillText(`${s.steps}/${s.parSteps}`, left + 218, y);
+    ctx.fillText(`${s.steps}/${s.parSteps}`, left + 208, y);
     ctx.fillStyle = PALETTE.gold;
-    ctx.fillText('★'.repeat(s.stars), left + 286, y);
+    ctx.fillText('★'.repeat(s.stars), left + 270, y);
   });
   y += 44;
   ctx.fillStyle = PALETTE.dim;
