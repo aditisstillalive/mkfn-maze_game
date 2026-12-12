@@ -2,7 +2,12 @@
 // with grout and cracks, raised walls with a brick top and a shadowed front face, bedrock at the
 // rim, frost creeping up a dead end's last tiles, glowing seams on the cracked walls an Ember can
 // burn, and scorch where one was opened.
-import { BEDROCK, FLOOR, TILE, WALL, WALL_LIP } from './config.js';
+import { BEDROCK, FLOOR, TILE as VIEW_TILE, WALL } from './config.js';
+
+// The stone is drawn on a 32-pixel design grid and scaled to the view's tile size when baked.
+const TILE = 32;
+const WALL_LIP = 10;
+const BAKE_SCALE = VIEW_TILE / TILE;
 
 /** The floor's palette tint, one per floor, so each depth reads as a new place. */
 const FLOOR_TINTS = [
@@ -21,9 +26,10 @@ function shade([r, g, b], k) {
 /** Paint the whole level at TILE pixels per tile, with WALL_LIP of headroom above the top row. */
 export function bakeLevel(level, burns = []) {
   const canvas = document.createElement('canvas');
-  canvas.width = level.w * TILE;
-  canvas.height = level.h * TILE + WALL_LIP;
+  canvas.width = Math.ceil(level.w * TILE * BAKE_SCALE);
+  canvas.height = Math.ceil((level.h * TILE + WALL_LIP) * BAKE_SCALE);
   const ctx = canvas.getContext('2d');
+  ctx.scale(BAKE_SCALE, BAKE_SCALE);
   ctx.translate(0, WALL_LIP);
   const tint = FLOOR_TINTS[level.index % FLOOR_TINTS.length];
   // Walls lean toward warm sandstone so they stand bright over the darker, cooler floor.

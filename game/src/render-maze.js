@@ -27,6 +27,7 @@ export function createMazeView() {
   const warmCtx = warmCanvas.getContext('2d');
   let warmImage = null;
   const cam = { x: 0, y: 0, scale: TILE, shake: 0, ready: false };
+  let flashes = [];
 
   function ensureBaked(run) {
     const { level } = run;
@@ -118,10 +119,12 @@ export function createMazeView() {
           b = 36;
           a = 0.74;
         } else {
-          r = 3;
-          g = 3;
-          b = 8;
-          a = 0.975;
+          // Unknown dark is not flat: slow fog banks of deep violet drift through it.
+          const fog = Math.sin(x * 0.55 + time * 0.35 + Math.sin(y * 0.4 - time * 0.2) * 2) * Math.sin(y * 0.47 - time * 0.27 + x * 0.13);
+          r = 6 + fog * 5;
+          g = 4 + fog * 2;
+          b = 16 + fog * 10;
+          a = 0.955 - Math.max(0, fog) * 0.05;
         }
         const de = Math.hypot(x - level.exit.x, y - level.exit.y);
         if (de < EXIT_GLOW) {
@@ -210,7 +213,7 @@ export function createMazeView() {
     }
     drawSmoulder(ctx, run, time);
     drawCrackGlow(ctx, run, time);
-    if (run.seen[level.exit.y * level.w + level.exit.x] || overview) drawExit(ctx, level.exit.x * TILE + TILE / 2, level.exit.y * TILE + TILE / 2, TILE, time);
+    if (run.seen[level.exit.y * level.w + level.exit.x] || overview) drawGate(ctx, level, time, overview);
     if (opts.showRoutes) drawRoutes(ctx, run, time);
     for (const g of run.gloams) {
       if (g.rest > 0) continue;
@@ -237,7 +240,81 @@ export function createMazeView() {
       ctx.fillStyle = `rgba(0,0,0,${Math.min(0.85, run.phaseT)})`;
       ctx.fillRect(MAZE.x, MAZE.y, MAZE.width, MAZE.height);
     }
+    drawVignettes(ctx, run, time, opts.dt ?? 0);
+    if (!overview) drawGateBeacon(ctx, run, ox, oy, time);
+    if (overview && run.phase !== 'play') drawClearedBanner(ctx, run);
     drawToast(ctx, run);
+  }
+
+  /** Edge washes: a red pulse when the oil runs low, and a quick flash for a drink, a flask or the exit. */
+  function drawVignettes(ctx, run, time, dt) {
+    const low = run.phase === 'play' ? 1 - Math.max(0, run.oil) / run.maxOil / 0.2 : 0;
+    const washes = [];
+    if (low > 0) washes.push([255, 40, 30, low * (0.35 + Math.sin(time * 7) * 0.15)]);
+    for (const f of flashes) {
+      f.t += dt;
+      washes.push([...f.rgb, f.strength * Math.max(0, 1 - f.t / 0.6)]);
+    }
+    flashes = flashes.filter((f) => f.t < 0.6);
+    for (const [r, g, b, a] of washes) {
+      if (a <= 0) continue;
+      const cx = MAZE.x + MAZE.width / 2;
+      const cy = MAZE.y + MAZE.height / 2;
+      const v = ctx.createRadialGradient(cx, cy, MAZE.height * 0.3, cx, cy, MAZE.width * 0.62);
+      v.addColorStop(0, `rgba(${r},${g},${b},0)`);
+      v.addColorStop(1, `rgba(${r},${g},${b},${Math.min(0.8, a)})`);
+      ctx.fillStyle = v;
+      ctx.fillRect(MAZE.x, MAZE.y, MAZE.width, MAZE.height);
+    }
+  }
+
+  /** Once the Wick Gate has been seen, a teal marker on the view's edge points to it, with the steps left. */
+  function drawGateBeacon(ctx, run, ox, oy, time) {
+    const { level } = run;
+    if (!run.seen[level.exit.y * level.w + level.exit.x]) return;
+    const gx = ox + (level.exit.x + 0.5) * cam.scale;
+    const gy = oy + (level.exit.y + 0.5) * cam.scale;
+    const pad = 34;
+    if (gx > MAZE.x + pad && gx < MAZE.x + MAZE.width - pad && gy > MAZE.y + pad && gy < MAZE.y + MAZE.height - pad) return;
+    const cx = MAZE.x + MAZE.width / 2;
+    const cy = MAZE.y + MAZE.height / 2;
+    const angle = Math.atan2(gy - cy, gx - cx);
+    const k = Math.min((MAZE.width / 2 - pad) / Math.abs(Math.cos(angle) || 1e-6), (MAZE.height / 2 - pad) / Math.abs(Math.sin(angle) || 1e-6));
+    const bx = cx + Math.cos(angle) * k;
+    const by = cy + Math.sin(angle) * k;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.fillStyle = `rgba(95,242,208,${0.75 + Math.sin(time * 4) * 0.2})`;
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-8, -11);
+    ctx.lineTo(-8, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = PALETTE.exit;
+    ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`GATE ${run.fromExit[run.player.y * level.w + run.player.x]} steps`, bx - Math.cos(angle) * 44, by - Math.sin(angle) * 26 + 5);
+    ctx.textAlign = 'left';
+  }
+
+  /** Over the flooded floor: the floor's verdict in one line, big. */
+  function drawClearedBanner(ctx, run) {
+    const split = run.splits[run.splits.length - 1];
+    if (!split) return;
+    const a = Math.min(1, run.phaseT * 2);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(8,6,12,0.82)';
+    ctx.fillRect(MAZE.x, MAZE.y, MAZE.width, 46);
+    ctx.fillStyle = PALETTE.exit;
+    ctx.font = 'bold 26px Georgia, serif';
+    ctx.textAlign = 'center';
+    const head = run.phase === 'complete' ? 'ALL SIX FLOORS LIT' : `FLOOR ${split.index + 1} CLEARED`;
+    ctx.fillText(`${head}  ·  ${split.steps} steps  ·  ${'★'.repeat(split.stars)}${'☆'.repeat(3 - split.stars)}`, MAZE.x + MAZE.width / 2, MAZE.y + 33);
+    ctx.restore();
   }
 
   function drawTrail(ctx, run, bold) {
@@ -301,6 +378,31 @@ export function createMazeView() {
       ctx.fillStyle = g;
       ctx.fillRect(cx - TILE * 2, cy - TILE * 2, TILE * 4, TILE * 4);
     }
+    ctx.restore();
+  }
+
+  /** The Wick Gate: a wide teal halo, the stair, and its name above it, so the way out is never lost. */
+  function drawGate(ctx, level, time, overview) {
+    const cx = level.exit.x * TILE + TILE / 2;
+    const cy = level.exit.y * TILE + TILE / 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const r = TILE * (2.2 + Math.sin(time * 2.5) * 0.2);
+    const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+    halo.addColorStop(0, 'rgba(95,242,208,0.55)');
+    halo.addColorStop(1, 'rgba(95,242,208,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+    drawExit(ctx, cx, cy, TILE, time);
+    ctx.save();
+    ctx.font = `bold ${overview ? 22 : 15}px "Trebuchet MS", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(4,20,20,0.9)';
+    ctx.strokeText('WICK GATE', cx, cy - TILE * 0.62);
+    ctx.fillStyle = PALETTE.exit;
+    ctx.fillText('WICK GATE', cx, cy - TILE * 0.62);
     ctx.restore();
   }
 
@@ -376,7 +478,13 @@ export function createMazeView() {
     return { x: Math.floor(x), y: Math.floor(y) };
   }
 
-  return { draw, tileAt, kick: (amount) => (cam.shake = Math.max(cam.shake, amount)), lanternAt };
+  return {
+    draw,
+    tileAt,
+    lanternAt,
+    kick: (amount) => (cam.shake = Math.max(cam.shake, amount)),
+    flash: (rgb, strength) => flashes.push({ rgb, strength, t: 0 }),
+  };
 }
 
 export function roundRect(ctx, x, y, w, h, r) {

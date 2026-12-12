@@ -9,7 +9,7 @@ import { burnAt, useTool } from './tools.js';
 import { isBurnable } from './maze-gen.js';
 import { readBest } from './storage.js';
 
-const SHOT_SEED = 20261212;
+let SHOT_SEED = 20261212;
 
 /** A walker's plan: the next tiles to step onto from where the lantern stands. */
 function planNext(run, random, skill, decided) {
@@ -126,21 +126,25 @@ export function createTitleBackdrop(seed) {
 }
 
 /** Stage scene `name`; returns the state main.js paints and the clock the animations read. */
-export function stageShot(name, particles) {
+export function stageShot(name, particles, seed) {
+  if (Number.isInteger(seed)) SHOT_SEED = seed;
   if (name === 'descent') {
     return { state: { mode: 'title', backdrop: createTitleBackdrop(SHOT_SEED), best: readBest() }, time: 1.2 };
   }
   if (name === 'tools') {
     const run = createRun(SHOT_SEED, 2);
-    walkFloor(run, particles, { skill: 0.75, seed: 3, stop: (r) => r.steps >= 16, each: (r) => r.steps === 9 && useTool(r, 'flare') });
+    walkFloor(run, particles, { skill: 0.75, seed: 3, stop: (r) => r.steps >= 16 });
     const route = routeToNearestCrack(run);
     for (const t of route ?? []) {
       const d = DIRS.find((dir) => dir.dx === t.x - run.player.x && dir.dy === t.y - run.player.y);
       tick(run, particles, d);
       while (run.player.moveT < 1 && run.phase === 'play') tick(run, particles, null);
     }
+    // All three tools in one breath: the flare lights the area, the wisp sets off, the ember bursts.
+    useTool(run, 'flare');
+    hold(run, particles, 0.3);
     useTool(run, 'wisp');
-    hold(run, particles, 0.5);
+    hold(run, particles, 0.35);
     const burn = bestBurn(run);
     if (burn && burnAt(run, burn.x, burn.y, burn.d)) run.tools.ember -= 1;
     hold(run, particles, 0.22);
@@ -164,7 +168,7 @@ export function stageShot(name, particles) {
     return { state: { mode: 'play', run, best: null, hover: null }, time: run.time };
   }
   // The cover: deep in the fourth floor, half charted, a wisp in flight and a gloam close by.
-  const run = createRun(SHOT_SEED + 1, 3);
+  const run = createRun(Number.isInteger(seed) ? seed + 1 : 89, 3);
   walkFloor(run, particles, {
     skill: 0.55,
     seed: 7,

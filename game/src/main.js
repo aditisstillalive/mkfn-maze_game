@@ -5,7 +5,7 @@
 // ?seed=N fixes the mazes. ?shot=cover|tools|descent|finale stages a screenshot scene from the real
 // rules (see shots.js), paints it and sets window.__shotReady.
 import { FLOOR, SCREEN, STEP } from './config.js';
-import { createRun, descend, walkTo, stepRun } from './run.js';
+import { bufferTap, createRun, descend, walkTo, stepRun } from './run.js';
 import { burnAt, useTool } from './tools.js';
 import { isBurnable } from './maze-gen.js';
 import { findPath } from './pathfind.js';
@@ -82,19 +82,27 @@ function react(run, state) {
         break;
       case 'flare':
       case 'wisp':
-      case 'flask':
-      case 'fizzle':
         audio.play[event.type]();
+        break;
+      case 'flask':
+        audio.play.flask();
+        view.flash([255, 200, 100], 0.35);
+        break;
+      case 'fizzle':
+        audio.play.fizzle();
         break;
       case 'drain':
         audio.play.drain();
         view.kick(0.8);
+        view.flash([181, 140, 255], 0.7);
         break;
       case 'snuff':
         audio.play.snuff();
         break;
       case 'exit':
         audio.play.exit(event.stars);
+        view.flash([95, 242, 208], 0.9);
+        view.kick(0.6);
         if (run.phase === 'complete') state.best = recordRun(run.totalTime, run.splits.reduce((n, s) => n + s.stars, 0));
         break;
       default:
@@ -106,7 +114,7 @@ function react(run, state) {
 }
 
 function runShot(name) {
-  const scene = stageShot(name, particles);
+  const scene = stageShot(name, particles, Number.isInteger(seedParam) ? seedParam : undefined);
   let frames = 0;
   function frame() {
     const time = scene.time + frames * STEP;
@@ -195,7 +203,13 @@ function runGame() {
     const dt = Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
     accumulator += dt;
-    for (const action of input.takeActions()) if (action !== 'move') act(action);
+    for (const action of input.takeActions()) {
+      if (typeof action === 'string') act(action);
+      else if (state.mode === 'play') {
+        audio.wake();
+        bufferTap(state.run, action.tap);
+      }
+    }
     for (const click of input.takeClicks()) {
       audio.wake();
       const hit = hits.find((h) => click.x >= h.x && click.x <= h.x + h.w && click.y >= h.y && click.y <= h.y + h.h);

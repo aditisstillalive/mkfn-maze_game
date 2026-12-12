@@ -51,6 +51,7 @@ export function enterFloor(run, index) {
     trail: [{ x: level.start.x, y: level.start.y }],
     fromExit: distanceField(level, level.exit.x, level.exit.y),
     autoPath: [],
+    queued: null,
     flare: null,
     wisps: [],
     burns: [],
@@ -72,6 +73,11 @@ function relight(run) {
   castLight(run.level, run.player.x, run.player.y, lightRadius(run), run.light);
   rememberLit(run.light, run.seen);
   run.relight = false;
+}
+
+/** A key tapped (even released before the next step, or mid-slide) is kept as the next step: no tap is lost. */
+export function bufferTap(run, dir) {
+  if (run.phase === 'play') run.queued = dir;
 }
 
 /** Queue a walk to (x, y) over mapped floor; returns false when no mapped way reaches it. */
@@ -107,7 +113,8 @@ export function stepRun(run, dt, dir) {
   }
   if (run.phase === 'play' && p.moveT >= 1) {
     if (dir) run.autoPath = [];
-    const next = dir ?? nextQueued(run);
+    const next = dir ?? run.queued ?? nextQueued(run);
+    run.queued = null;
     if (next) tryMove(run, next);
   }
   const biter = updateGloams(run, dt, run.random);

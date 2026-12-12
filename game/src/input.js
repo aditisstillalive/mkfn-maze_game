@@ -37,7 +37,7 @@ export function createInput(canvas) {
     if (move !== undefined) {
       event.preventDefault();
       if (!held.includes(move)) held.push(move);
-      if (!event.repeat) actions.push('move');
+      if (!event.repeat) actions.push({ tap: DIRS[move] });
       return;
     }
     const action = ACTION_KEYS[event.code];
